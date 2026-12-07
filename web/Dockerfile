@@ -13,8 +13,9 @@ RUN npm ci
 # Copy source code
 COPY . .
 
-# Build argument for API URL
-ARG VITE_API_URL=http://localhost:8080/api
+# Build argument for API URL. Default is relative: the nginx in this image proxies /api to the api
+# service, and a forgotten argument used to bake http://localhost:8080/api into the bundle.
+ARG VITE_API_URL=/api
 ENV VITE_API_URL=$VITE_API_URL
 
 # Build the application
