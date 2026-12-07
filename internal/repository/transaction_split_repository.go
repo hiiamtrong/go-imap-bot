@@ -620,53 +620,38 @@ func (r *TransactionSplitRepository) BillPaymentsByHashes(hashes []string) (map[
 	}
 	defer splits.Close()
 
-	type figures struct {
-		amount int64
-		open   int
-		names  []string
-		known  map[string]bool
+	type splitRow struct {
+		amount    int64
+		completed bool
+		user      string
 	}
-	bySplitID := map[int64]*figures{}
+	// A resent reminder gets a new hash over the same splits, so one split can sit under several hashes.
+	bySplitID := map[int64]splitRow{}
 	for splits.Next() {
-		var id, amount int64
-		var completed bool
-		var name string
-		if err := splits.Scan(&id, &amount, &completed, &name); err != nil {
+		var id int64
+		var row splitRow
+		if err := splits.Scan(&id, &row.amount, &row.completed, &row.user); err != nil {
 			return nil, err
 		}
-		f := bySplitID[id]
-		if f == nil {
-			f = &figures{known: map[string]bool{}}
-			bySplitID[id] = f
-		}
-		f.amount = amount
-		if !completed {
-			f.open = 1
-		}
-		if name != "" && !f.known[name] {
-			f.known[name] = true
-			f.names = append(f.names, name)
-		}
+		bySplitID[id] = row
 	}
 
 	for hash, ids := range splitIDsByHash {
 		payment := &models.BillPayment{Hash: hash, Settled: true}
-		names := map[string]bool{}
+		seenUser := map[string]bool{}
 		for _, id := range ids {
-			f := bySplitID[id]
-			if f == nil {
+			row, ok := bySplitID[id]
+			if !ok {
 				continue
 			}
 			payment.Bills++
-			payment.Amount += f.amount
-			if f.open > 0 {
+			payment.Amount += row.amount
+			if !row.completed {
 				payment.Settled = false
 			}
-			for _, name := range f.names {
-				if !names[name] {
-					names[name] = true
-					payment.Users = append(payment.Users, name)
-				}
+			if row.user != "" && !seenUser[row.user] {
+				seenUser[row.user] = true
+				payment.Users = append(payment.Users, row.user)
 			}
 		}
 		if payment.Bills > 0 {

@@ -534,6 +534,7 @@ func (h *TransactionHandler) UpdateDescription(c echo.Context) error {
 	// Update local transaction object for response
 	transaction.Description = req.Description
 	transactionDTO := h.toTransactionDTO(transaction)
+	transactionDTO.BillPayment = h.billPaymentsFor([]*models.Transaction{transaction})[transaction.ID]
 
 	// Get tags
 	tags, _ := h.transactionRepo.GetTagsForTransaction(transaction.ID)

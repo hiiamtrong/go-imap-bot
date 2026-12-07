@@ -52,13 +52,13 @@ func TestBillPaymentsByHashes(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := conn.Exec(`INSERT INTO split_hashes (hash, split_ids) VALUES ('TRXPAIDTHISONG', '1,2'), ('TRXOTHERXYZONG', '3')`); err != nil {
+	if _, err := conn.Exec(`INSERT INTO split_hashes (hash, split_ids) VALUES ('TRXPAIDTHISONG', '1,2'), ('TRXRESENTAGAINONG', '1,2'), ('TRXOTHERXYZONG', '3')`); err != nil {
 		t.Fatal(err)
 	}
 
 	r := NewTransactionSplitRepository(&database.Database{Conn: conn})
 	// The hash comes from a bank memo, which is not always uppercase.
-	payments, err := r.BillPaymentsByHashes([]string{"trxPaidThisOng", "TRXGONE0000ONG"})
+	payments, err := r.BillPaymentsByHashes([]string{"trxPaidThisOng", "TRXRESENTAGAINONG", "TRXGONE0000ONG"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +72,10 @@ func TestBillPaymentsByHashes(t *testing.T) {
 	}
 	if len(paid.Users) != 1 || paid.Users[0] != "Đức Phùng" {
 		t.Errorf("users = %v, want only Đức Phùng", paid.Users)
+	}
+	resent := payments["TRXRESENTAGAINONG"]
+	if resent == nil || resent.Bills != 2 || resent.Amount != 220600 {
+		t.Errorf("a resent reminder reuses the first one's splits, got %+v", resent)
 	}
 	if _, ok := payments["TRXGONE0000ONG"]; ok {
 		t.Error("an unknown hash must not produce a payment")

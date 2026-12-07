@@ -290,7 +290,7 @@
 					</dd>
 					<dt class="text-gray-500">Bills</dt>
 					<dd class="text-gray-900">{transaction.bill_payment.bills}</dd>
-					<dt class="text-gray-500">Amount</dt>
+					<dt class="text-gray-500">Bills total</dt>
 					<dd class="text-gray-900">
 						{formatCurrency(transaction.bill_payment.amount, transaction.currency || "VND")}
 					</dd>
