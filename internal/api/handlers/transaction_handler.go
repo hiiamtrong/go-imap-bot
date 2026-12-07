@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	"github.com/hiiamtrong/go-imap-bot/internal/groupspend"
 	"github.com/hiiamtrong/go-imap-bot/internal/models"
 	"github.com/hiiamtrong/go-imap-bot/internal/repository"
+	"github.com/hiiamtrong/go-imap-bot/pkg/regexpkg"
 	"github.com/labstack/echo/v4"
 )
 
@@ -132,8 +134,10 @@ func (h *TransactionHandler) GetTransactions(c echo.Context) error {
 	}
 
 	response := make([]dto.TransactionResponse, 0, len(transactions))
+	payments := h.billPaymentsFor(transactions)
 	for _, t := range transactions {
 		transactionDTO := h.toTransactionDTO(t)
+		transactionDTO.BillPayment = payments[t.ID]
 
 		// Get tags
 		tags, _ := h.transactionRepo.GetTagsForTransaction(t.ID)
@@ -204,6 +208,7 @@ func (h *TransactionHandler) GetTransaction(c echo.Context) error {
 	}
 
 	transactionDTO := h.toTransactionDTO(transaction)
+	transactionDTO.BillPayment = h.billPaymentsFor([]*models.Transaction{transaction})[transaction.ID]
 
 	// A transaction can outlive its mail row (e.g. virtual bills have a synthetic one), so a miss is not an error.
 	// mail_id = 0 means no mail at all, and a stray mails row can sit at id 0.
@@ -589,4 +594,44 @@ func (h *TransactionHandler) toTransactionDTO(t *models.Transaction) dto.Transac
 
 		SuspectedGroupSpend: !t.Completed && groupspend.Suspect(t),
 	}
+}
+
+// billPaymentsFor turns the reminder hash inside a transfer's bank memo into the bills it paid: the memo
+// itself is unreadable in the list, and the hash alone says nothing about who was paid.
+func (h *TransactionHandler) billPaymentsFor(txs []*models.Transaction) map[int64]*dto.BillPaymentResponse {
+	hashes := make([]string, 0, len(txs))
+	hashByTx := make(map[int64]string, len(txs))
+	for _, t := range txs {
+		hash, err := regexpkg.ExtractHash(t.Description)
+		if err != nil {
+			continue
+		}
+		hashByTx[t.ID] = strings.ToUpper(hash)
+		hashes = append(hashes, hash)
+	}
+	if len(hashes) == 0 {
+		return nil
+	}
+
+	byHash, err := h.transactionSplitRepo.BillPaymentsByHashes(hashes)
+	if err != nil {
+		log.Printf("failed to resolve bill payments: %v", err)
+		return nil
+	}
+
+	payments := make(map[int64]*dto.BillPaymentResponse, len(hashByTx))
+	for txID, hash := range hashByTx {
+		payment, ok := byHash[hash]
+		if !ok {
+			continue
+		}
+		payments[txID] = &dto.BillPaymentResponse{
+			Hash:    payment.Hash,
+			Bills:   payment.Bills,
+			Amount:  payment.Amount,
+			Users:   payment.Users,
+			Settled: payment.Settled,
+		}
+	}
+	return payments
 }

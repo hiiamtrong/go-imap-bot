@@ -87,6 +87,13 @@
 								Possible group spend
 							</span>
 						{/if}
+						{#if transaction.bill_payment}
+							<span
+								class="inline-flex items-center px-2 py-0.5 bg-primary-100 text-primary-700 text-xs font-medium rounded-full flex-shrink-0"
+							>
+								Thanh toán bill
+							</span>
+						{/if}
 					</div>
 					{#if transaction.account || transaction.counterparty}
 						<p class="text-xs text-gray-400 mt-1 truncate">
@@ -95,6 +102,12 @@
 					{:else if transaction.from}
 						<!-- older transactions: the mail named no account, only the bank that sent it -->
 						<p class="text-xs text-gray-400 mt-1 truncate">{transaction.from}</p>
+					{/if}
+					{#if transaction.bill_payment}
+						<p class="text-xs text-primary-700 mt-1 truncate">
+							Trả cho {transaction.bill_payment.users.join(", ") || "-"} · {transaction.bill_payment
+								.bills} bill{transaction.bill_payment.settled ? "" : " (chưa xong)"}
+						</p>
 					{/if}
 					<p class="text-xs sm:text-sm text-gray-500 mt-1">
 						{formatRelativeTime(transaction.timestamp)}

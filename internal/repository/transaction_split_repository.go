@@ -555,6 +555,128 @@ func (r *TransactionSplitRepository) GetByIDs(splitIDs []int64) ([]*models.Trans
 	return r.GetSplitsByIDs(splitIDs)
 }
 
+// BillPaymentsByHashes maps each reminder hash to the bills it points at, so a transfer that carries the
+// hash in its memo can name the bills it paid. Unknown hashes are simply absent from the map.
+func (r *TransactionSplitRepository) BillPaymentsByHashes(hashes []string) (map[string]*models.BillPayment, error) {
+	payments := map[string]*models.BillPayment{}
+	if len(hashes) == 0 {
+		return payments, nil
+	}
+
+	args := make([]interface{}, 0, len(hashes))
+	seen := map[string]bool{}
+	placeholders := make([]string, 0, len(hashes))
+	for _, hash := range hashes {
+		hash = strings.ToUpper(hash)
+		if seen[hash] {
+			continue
+		}
+		seen[hash] = true
+		placeholders = append(placeholders, "?")
+		args = append(args, hash)
+	}
+
+	rows, err := r.db.Conn.Query(`SELECT hash, split_ids FROM split_hashes WHERE hash IN (`+strings.Join(placeholders, ",")+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+
+	splitIDsByHash := map[string][]int64{}
+	var splitIDs []int64
+	for rows.Next() {
+		var hash, ids string
+		if err := rows.Scan(&hash, &ids); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		for _, idStr := range strings.Split(ids, ",") {
+			id, err := strconv.ParseInt(strings.TrimSpace(idStr), 10, 64)
+			if err != nil {
+				continue
+			}
+			splitIDsByHash[hash] = append(splitIDsByHash[hash], id)
+			splitIDs = append(splitIDs, id)
+		}
+	}
+	rows.Close()
+
+	if len(splitIDs) == 0 {
+		return payments, nil
+	}
+
+	idPlaceholders := make([]string, len(splitIDs))
+	idArgs := make([]interface{}, len(splitIDs))
+	for i, id := range splitIDs {
+		idPlaceholders[i] = "?"
+		idArgs[i] = id
+	}
+	splits, err := r.db.Conn.Query(`
+		SELECT ts.id, ts.amount, ts.completed, COALESCE(u.name, '')
+		FROM transaction_splits ts
+		LEFT JOIN users u ON u.id = ts.user_id
+		WHERE ts.id IN (`+strings.Join(idPlaceholders, ",")+`)`, idArgs...)
+	if err != nil {
+		return nil, err
+	}
+	defer splits.Close()
+
+	type figures struct {
+		amount int64
+		open   int
+		names  []string
+		known  map[string]bool
+	}
+	bySplitID := map[int64]*figures{}
+	for splits.Next() {
+		var id, amount int64
+		var completed bool
+		var name string
+		if err := splits.Scan(&id, &amount, &completed, &name); err != nil {
+			return nil, err
+		}
+		f := bySplitID[id]
+		if f == nil {
+			f = &figures{known: map[string]bool{}}
+			bySplitID[id] = f
+		}
+		f.amount = amount
+		if !completed {
+			f.open = 1
+		}
+		if name != "" && !f.known[name] {
+			f.known[name] = true
+			f.names = append(f.names, name)
+		}
+	}
+
+	for hash, ids := range splitIDsByHash {
+		payment := &models.BillPayment{Hash: hash, Settled: true}
+		names := map[string]bool{}
+		for _, id := range ids {
+			f := bySplitID[id]
+			if f == nil {
+				continue
+			}
+			payment.Bills++
+			payment.Amount += f.amount
+			if f.open > 0 {
+				payment.Settled = false
+			}
+			for _, name := range f.names {
+				if !names[name] {
+					names[name] = true
+					payment.Users = append(payment.Users, name)
+				}
+			}
+		}
+		if payment.Bills > 0 {
+			payments[hash] = payment
+		}
+	}
+
+	return payments, nil
+}
+
 // Delete deletes a transaction split by ID
 func (r *TransactionSplitRepository) Delete(ctx context.Context, id int64) error {
 	query := `DELETE FROM transaction_splits WHERE id = ?`

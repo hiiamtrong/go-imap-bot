@@ -27,8 +27,19 @@ type TransactionResponse struct {
 	Tags         []TagResponse   `json:"tags,omitempty"`
 	Splits       []SplitResponse `json:"splits,omitempty"`
 	Mail         *MailResponse   `json:"mail,omitempty"` // only on the detail endpoint
+	// BillPayment is set on a transfer whose memo carries a reminder hash.
+	BillPayment *BillPaymentResponse `json:"bill_payment,omitempty"`
 
 	SuspectedGroupSpend bool `json:"suspected_group_spend"`
+}
+
+// BillPaymentResponse names the bills a transfer paid: the reminder hash in its memo points at them.
+type BillPaymentResponse struct {
+	Hash    string   `json:"hash"`
+	Bills   int      `json:"bills"`
+	Amount  int64    `json:"amount"`
+	Users   []string `json:"users"`
+	Settled bool     `json:"settled"`
 }
 
 // MailResponse is the source mail of a transaction. Body is empty for mails saved before bodies were kept.

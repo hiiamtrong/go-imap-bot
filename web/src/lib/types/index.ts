@@ -16,6 +16,15 @@ export interface Transaction {
 	tags?: Tag[];
 	splits?: TransactionSplit[];
 	mail?: Mail;
+	bill_payment?: BillPayment;
+}
+
+export interface BillPayment {
+	hash: string;
+	bills: number;
+	amount: number;
+	users: string[];
+	settled: boolean;
 }
 
 // Source mail of a transaction. body is empty for mails saved before bodies were kept.

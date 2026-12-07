@@ -280,6 +280,30 @@
 			</div>
 		</div>
 
+		{#if transaction.bill_payment}
+			<div class="card">
+				<h3 class="text-lg sm:text-xl font-bold text-gray-900 mb-3 sm:mb-4">Bill payment</h3>
+				<dl class="grid grid-cols-1 sm:grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm sm:text-base">
+					<dt class="text-gray-500">Paid for</dt>
+					<dd class="text-gray-900 break-words">
+						{transaction.bill_payment.users.join(", ") || "-"}
+					</dd>
+					<dt class="text-gray-500">Bills</dt>
+					<dd class="text-gray-900">{transaction.bill_payment.bills}</dd>
+					<dt class="text-gray-500">Amount</dt>
+					<dd class="text-gray-900">
+						{formatCurrency(transaction.bill_payment.amount, transaction.currency || "VND")}
+					</dd>
+					<dt class="text-gray-500">Cleared</dt>
+					<dd class="text-gray-900">{transaction.bill_payment.settled ? "all bills" : "still open"}</dd>
+					<dt class="text-gray-500">Memo hash</dt>
+					<dd class="text-gray-900 break-all font-mono text-xs sm:text-sm">
+						{transaction.bill_payment.hash}
+					</dd>
+				</dl>
+			</div>
+		{/if}
+
 		<!-- Source mail -->
 		<div class="card">
 			<div class="flex items-center justify-between gap-3 mb-3 sm:mb-4">

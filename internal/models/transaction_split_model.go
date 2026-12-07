@@ -15,3 +15,13 @@ type TransactionSplit struct {
 	TransactionCreatedAt time.Time
 	BillCreatedAt        time.Time
 }
+
+// BillPayment is what a reminder hash settled: the bills of one person, so a transfer that carries the
+// hash can say which bills it paid instead of showing only the bank memo.
+type BillPayment struct {
+	Hash    string
+	Bills   int
+	Amount  int64
+	Users   []string
+	Settled bool
+}
