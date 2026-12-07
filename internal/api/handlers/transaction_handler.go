@@ -206,14 +206,17 @@ func (h *TransactionHandler) GetTransaction(c echo.Context) error {
 	transactionDTO := h.toTransactionDTO(transaction)
 
 	// A transaction can outlive its mail row (e.g. virtual bills have a synthetic one), so a miss is not an error.
-	if mail, err := h.mailRepo.GetByID(transaction.MailID); err == nil {
-		transactionDTO.Mail = &dto.MailResponse{
-			ID:      mail.ID,
-			Subject: mail.Subject,
-			From:    mail.From,
-			To:      mail.To,
-			Date:    mail.Date,
-			Body:    mail.Body,
+	// mail_id = 0 means no mail at all, and a stray mails row can sit at id 0.
+	if transaction.MailID > 0 {
+		if mail, err := h.mailRepo.GetByID(transaction.MailID); err == nil {
+			transactionDTO.Mail = &dto.MailResponse{
+				ID:      mail.ID,
+				Subject: mail.Subject,
+				From:    mail.From,
+				To:      mail.To,
+				Date:    mail.Date,
+				Body:    mail.Body,
+			}
 		}
 	}
 

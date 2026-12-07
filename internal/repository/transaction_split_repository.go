@@ -375,6 +375,14 @@ func (r *TransactionSplitRepository) GetPendingSplits() ([]*models.TransactionSp
 	return splits, nil
 }
 
+// billCreatedAtCol is when the bill happened: the mail's time, or the transaction's own time for a
+// bill with no mail. Virtual bills store mail_id = 0 and a stray mails row can sit at id 0, so the
+// join is LEFT and the mail only wins when the bill really has one.
+var billCreatedAtCol = "COALESCE(m.timestamp, " + unixTimestamp("t.timestamp") + ") as bill_created_at"
+
+// billMailJoin keeps bills whose mail is missing or is the mail_id = 0 placeholder.
+const billMailJoin = "LEFT JOIN mails m ON m.id = t.mail_id AND t.mail_id > 0"
+
 func (r *TransactionSplitRepository) GetPendingSplitsByUserID(userID int64) ([]*models.TransactionSplit, error) {
 	query := `
 		SELECT 
@@ -385,11 +393,11 @@ func (r *TransactionSplitRepository) GetPendingSplitsByUserID(userID int64) ([]*
 			ts.reason,
 			ts.created_at,
 			t.amount as total_bill_amount,
-			m.timestamp as bill_created_at,
+			` + billCreatedAtCol + `,
 			t.description as transaction_description
 		FROM transaction_splits ts
 		INNER JOIN transactions t ON t.id = ts.transaction_id
-		INNER JOIN mails m ON m.id = t.mail_id
+		` + billMailJoin + `
 		WHERE ts.completed = 0
 		AND ts.user_id = ?
 		ORDER BY ts.created_at DESC
@@ -464,14 +472,13 @@ func (r *TransactionSplitRepository) GetSplitsByIDs(splitIDs []int64) ([]*models
 			ts.created_at,
 			t.amount as total_bill_amount,
 			t.created_at as transaction_created_at,
-			m.timestamp as bill_created_at,
+			` + billCreatedAtCol + `,
 			t.description as transaction_description
 		FROM transaction_splits ts
 		INNER JOIN transactions t ON t.id = ts.transaction_id
-		INNER JOIN mails m ON m.id = t.mail_id
-		WHERE ts.id IN (%s)
+		` + billMailJoin + `
+		WHERE ts.id IN (` + strings.Join(placeholders, ",") + `)
 	`
-	query = fmt.Sprintf(query, strings.Join(placeholders, ","))
 
 	rows, err := r.db.Conn.Query(query, args...)
 	if err != nil {
